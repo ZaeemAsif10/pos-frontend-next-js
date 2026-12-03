@@ -56,6 +56,9 @@ export interface CustomerItem {
   cnic?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   customer_type: string;
   credit_limit: number;
   credit_days: number;
@@ -91,6 +94,9 @@ export interface CustomerCreatePayload {
   cnic?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   customer_type?: string;
   credit_limit?: number;
   credit_days?: number;
@@ -113,6 +119,9 @@ export interface CustomerUpdatePayload {
   cnic?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   customer_type?: string;
   credit_limit?: number;
   credit_days?: number;
@@ -208,6 +217,9 @@ export interface SupplierItem {
   email?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   payment_terms_days: number;
   opening_balance: number;
   current_balance: number;
@@ -237,6 +249,9 @@ export interface SupplierCreatePayload {
   email?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   payment_terms_days?: number;
   opening_balance?: number;
   bank_name?: string | null;
@@ -256,6 +271,9 @@ export interface SupplierUpdatePayload {
   email?: string | null;
   ntn?: string | null;
   strn?: string | null;
+  fbr_registration_type?: string | null;
+  fbr_atl_status?: string | null;
+  fbr_verified_at?: string | null;
   payment_terms_days?: number;
   opening_balance?: number;
   bank_name?: string | null;
@@ -478,6 +496,39 @@ class PartyService {
   // ----------------------------------------
   async getCustomerStats(): Promise<CustomerStats> {
     return apiClient<CustomerStats>(API_ENDPOINTS.TENANT.CUSTOMERS_STATS);
+  }
+
+  async verifyCustomerNtnFbr(regNo: string): Promise<{
+    verified: boolean;
+    reg_no: string;
+    atl_status: string;
+    registration_type: string;
+    message: string;
+  }> {
+    return apiClient(API_ENDPOINTS.TENANT.CUSTOMER_VERIFY_FBR_NTN, {
+      method: "POST",
+      body: JSON.stringify({ reg_no: regNo }),
+    });
+  }
+
+  async verifyCustomerFbr(customerId: number): Promise<{
+    verified: boolean;
+    reg_no: string;
+    atl_status: string;
+    registration_type: string;
+    message: string;
+  }> {
+    const res = await apiClient<{
+      verified: boolean;
+      reg_no: string;
+      atl_status: string;
+      registration_type: string;
+      message: string;
+    }>(API_ENDPOINTS.TENANT.CUSTOMER_VERIFY_FBR(customerId), {
+      method: "POST",
+    });
+    emitAppEvent("customers:changed", "updated", { id: customerId });
+    return res;
   }
 
   async listCustomers(params?: {

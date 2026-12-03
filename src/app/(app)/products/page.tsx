@@ -17,6 +17,7 @@ import {
   IconEdit,
   IconTrash,
   IconRefresh,
+  IconLoader2,
   IconCheck,
   IconAlertTriangle,
   IconCoins,
@@ -103,6 +104,7 @@ import {
 } from "@/services/product.service";
 import { branchService, type BranchItem } from "@/services/branch.service";
 import { attachmentService } from "@/services/attachment.service";
+import { FbrHsCodePicker } from "@/components/products/fbr-hs-code-picker";
 
 const DEFAULT_PRODUCT_IMAGE = "/images/default-product.svg";
 
@@ -163,6 +165,102 @@ export default function ProductsPage() {
   const [minPrice, setMinPrice] = useState<number | "">("");
   const [taxRate, setTaxRate] = useState<number | "">(0);
   const [isThirdSchedule, setIsThirdSchedule] = useState(false);
+  const [pctCode, setPctCode] = useState("");
+  const [isDigitalInvoiceProduct, setIsDigitalInvoiceProduct] = useState(false);
+  const [hsCode, setHsCode] = useState("");
+  const [fbrUom, setFbrUom] = useState("");
+  const [hsCodesList, setHsCodesList] = useState<{ hs_code: string; description: string }[]>([
+    { hs_code: "0304.7400", description: "Fish fillets and other fish meat (frozen)" },
+    { hs_code: "0401.1000", description: "Milk and cream, not concentrated" },
+    { hs_code: "0402.2100", description: "Milk powder and dairy products" },
+    { hs_code: "0902.3000", description: "Black tea (fermented) in retail packings" },
+    { hs_code: "1006.3010", description: "Basmati rice (semi-milled or wholly milled)" },
+    { hs_code: "1101.0010", description: "Wheat flour (Atta / Maida)" },
+    { hs_code: "1511.9030", description: "Cooking oil & RBD palm olein" },
+    { hs_code: "1516.2020", description: "Vegetable ghee / vanaspati" },
+    { hs_code: "1701.9910", description: "White crystalline cane sugar" },
+    { hs_code: "1905.3100", description: "Sweet biscuits and bakery products" },
+    { hs_code: "2103.9000", description: "Spices, sauces, mixed condiments & masala" },
+    { hs_code: "2201.1020", description: "Mineral water & aerated waters" },
+    { hs_code: "2202.1010", description: "Carbonated beverages & soft drinks" },
+    { hs_code: "3004.9099", description: "Medicaments & pharmaceutical retail goods" },
+    { hs_code: "3401.1100", description: "Toilet soap & personal care bars" },
+    { hs_code: "3402.2000", description: "Washing preparations & detergents" },
+    { hs_code: "9999.0000", description: "General retail / miscellaneous taxable goods" },
+  ]);
+  const [fbrUomsList, setFbrUomsList] = useState<string[]>([
+    "Numbers, pieces, units",
+    "KG",
+    "Gram",
+    "Litre",
+    "Millilitre",
+    "Meter",
+    "Dozen",
+    "Box",
+    "Carton",
+    "Pack",
+    "Pair",
+    "Set",
+    "Sq. Meter",
+    "Ton",
+  ]);
+  const [reloadingHsCodes, setReloadingHsCodes] = useState(false);
+  const [loadingHsUoms, setLoadingHsUoms] = useState(false);
+  const [loadingSaleTypes, setLoadingSaleTypes] = useState(false);
+  const [loadingRates, setLoadingRates] = useState(false);
+  const [loadingSroSchedules, setLoadingSroSchedules] = useState(false);
+  const [loadingSroItems, setLoadingSroItems] = useState(false);
+  const [fbrSaleType, setFbrSaleType] = useState("Goods at Standard Rate (default)");
+  const [fbrTransTypeId, setFbrTransTypeId] = useState<number | null>(75);
+  const [fbrRateId, setFbrRateId] = useState<number | null>(413);
+  const [fbrRateDesc, setFbrRateDesc] = useState("18%");
+  const [fbrSroScheduleNo, setFbrSroScheduleNo] = useState("");
+  const [fbrSroId, setFbrSroId] = useState<number | null>(null);
+  const [fbrSroItemSerialNo, setFbrSroItemSerialNo] = useState("");
+  const [fbrFixedNotifiedValue, setFbrFixedNotifiedValue] = useState<number | "">(0);
+  const [fbrFedPayable, setFbrFedPayable] = useState<number | "">(0);
+  const [fbrExtraTax, setFbrExtraTax] = useState<number | "">(0);
+  const [fbrSaleTypesList, setFbrSaleTypesList] = useState<{ id: number; description: string }[]>([
+    { id: 75, description: "Goods at Standard Rate (default)" },
+    { id: 24, description: "Goods at Reduced Rate" },
+    { id: 81, description: "Exempt Goods" },
+    { id: 82, description: "Goods at zero-rate" },
+    { id: 80, description: "3rd Schedule Goods" },
+    { id: 77, description: "Goods (FED in ST Mode)" },
+    { id: 18, description: "Services" },
+  ]);
+  const [fbrRatesList, setFbrRatesList] = useState<{ rate_id: number; rate_desc: string; rate_value?: number }[]>([
+    { rate_id: 413, rate_desc: "18%", rate_value: 18 },
+    { rate_id: 414, rate_desc: "12%", rate_value: 12 },
+    { rate_id: 415, rate_desc: "0%", rate_value: 0 },
+    { rate_id: 416, rate_desc: "Exempt", rate_value: 0 },
+  ]);
+  const [fbrSroList, setFbrSroList] = useState<{ sro_id: number; sro_desc: string }[]>([]);
+  const [fbrSroItemsList, setFbrSroItemsList] = useState<{ sro_item_id: number | string; sro_item_desc: string }[]>([]);
+
+  const loadUomsForHsCode = async (code: string, keepCurrentIfValid = false) => {
+    const clean = code.trim();
+    if (!clean) {
+      setFbrUom("");
+      return;
+    }
+    setLoadingHsUoms(true);
+    try {
+      const res = await branchService.getFbrHsCodeUoms(clean, branches[0]?.id);
+      if (res.uoms?.length) {
+        setFbrUomsList(res.uoms);
+        setFbrUom((prev) => {
+          if (keepCurrentIfValid && prev && res.uoms.includes(prev)) return prev;
+          if (res.uoms.length === 1) return res.uoms[0];
+          return res.uoms.includes(prev) ? prev : res.uoms[0];
+        });
+      }
+    } catch {
+      // keep existing UOM list
+    } finally {
+      setLoadingHsUoms(false);
+    }
+  };
   const [hasBatches, setHasBatches] = useState(false);
   const [reorderLevel, setReorderLevel] = useState<number>(5);
   const [description, setDescription] = useState("");
@@ -281,6 +379,20 @@ export default function ProductsPage() {
     setMinPrice("");
     setTaxRate(0);
     setIsThirdSchedule(false);
+    setPctCode("");
+    setIsDigitalInvoiceProduct(false);
+    setHsCode("");
+    setFbrUom("");
+    setFbrSaleType("Goods at Standard Rate (default)");
+    setFbrTransTypeId(75);
+    setFbrRateId(413);
+    setFbrRateDesc("18%");
+    setFbrSroScheduleNo("");
+    setFbrSroId(null);
+    setFbrSroItemSerialNo("");
+    setFbrFixedNotifiedValue(0);
+    setFbrFedPayable(0);
+    setFbrExtraTax(0);
     setHasBatches(false);
     setReorderLevel(5);
     setDescription("");
@@ -334,6 +446,32 @@ export default function ProductsPage() {
       setMinPrice(detail.min_price !== null && detail.min_price !== undefined ? detail.min_price : "");
       setTaxRate(detail.tax_rate);
       setIsThirdSchedule(detail.is_fbr_third_schedule);
+      setPctCode(detail.pct_code || "");
+      setIsDigitalInvoiceProduct(Boolean(detail.is_digital_invoice_product));
+      setHsCode(detail.hs_code || "");
+      setFbrUom(detail.fbr_uom || "");
+      setFbrSaleType(detail.fbr_sale_type || "Goods at Standard Rate (default)");
+      setFbrTransTypeId(detail.fbr_trans_type_id ?? 75);
+      setFbrRateId(detail.fbr_rate_id ?? 413);
+      setFbrRateDesc(detail.fbr_rate_desc || "18%");
+      setFbrSroScheduleNo(detail.fbr_sro_schedule_no || "");
+      setFbrSroId(detail.fbr_sro_id ?? null);
+      setFbrSroItemSerialNo(detail.fbr_sro_item_serial_no || "");
+      setFbrFixedNotifiedValue(detail.fbr_fixed_notified_value ?? 0);
+      setFbrFedPayable(detail.fbr_fed_payable ?? 0);
+      setFbrExtraTax(detail.fbr_extra_tax ?? 0);
+      if (detail.is_digital_invoice_product && detail.hs_code) {
+        loadUomsForHsCode(detail.hs_code, true);
+      }
+      if (detail.is_digital_invoice_product && hsCodesList.length <= 25) {
+        branchService
+          .getFbrReferenceData({ branchId: branches[0]?.id, reloadLive: true })
+          .then((ref) => {
+            if (ref.hs_codes?.length) setHsCodesList(ref.hs_codes);
+            if (ref.uoms?.length) setFbrUomsList(ref.uoms);
+          })
+          .catch(() => {});
+      }
       setHasBatches(detail.has_batches);
       setReorderLevel(detail.reorder_level);
       setDescription(detail.description || "");
@@ -415,6 +553,12 @@ export default function ProductsPage() {
     if (!name.trim()) errors.name = "Product title is required";
     if (!sku.trim()) errors.sku = "Product SKU code is required";
     if (!categoryId || categoryId === 0) errors.category = "Category must be selected";
+    if (isDigitalInvoiceProduct && !hsCode.trim()) {
+      errors.hs_code = "HS Code is required when Digital Invoice Product is enabled";
+    }
+    if (isDigitalInvoiceProduct && !fbrUom.trim()) {
+      errors.fbr_uom = "FBR Unit (UOM) is required when Digital Invoice Product is enabled";
+    }
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -457,6 +601,20 @@ export default function ProductsPage() {
           min_price: minPrice !== "" ? Number(minPrice) : null,
           tax_rate: Number(taxRate) || 0,
           is_fbr_third_schedule: isThirdSchedule,
+          pct_code: pctCode.trim() ? pctCode.replace(/\D/g, "").slice(0, 8) : null,
+          is_digital_invoice_product: isDigitalInvoiceProduct,
+          hs_code: hsCode.trim() || null,
+          fbr_uom: fbrUom.trim() || null,
+          fbr_sale_type: fbrSaleType.trim() || null,
+          fbr_trans_type_id: fbrTransTypeId,
+          fbr_rate_id: fbrRateId,
+          fbr_rate_desc: fbrRateDesc.trim() || null,
+          fbr_sro_schedule_no: fbrSroScheduleNo.trim() || null,
+          fbr_sro_id: fbrSroId,
+          fbr_sro_item_serial_no: fbrSroItemSerialNo.trim() || null,
+          fbr_fixed_notified_value: Number(fbrFixedNotifiedValue) || 0,
+          fbr_fed_payable: Number(fbrFedPayable) || 0,
+          fbr_extra_tax: Number(fbrExtraTax) || 0,
           has_batches: hasBatches,
           reorder_level: Number(reorderLevel) || 0,
           image_url: finalImageUrl,
@@ -486,6 +644,20 @@ export default function ProductsPage() {
           min_price: minPrice !== "" ? Number(minPrice) : null,
           tax_rate: Number(taxRate) || 0,
           is_fbr_third_schedule: isThirdSchedule,
+          pct_code: pctCode.trim() ? pctCode.replace(/\D/g, "").slice(0, 8) : null,
+          is_digital_invoice_product: isDigitalInvoiceProduct,
+          hs_code: hsCode.trim() || null,
+          fbr_uom: fbrUom.trim() || null,
+          fbr_sale_type: fbrSaleType.trim() || null,
+          fbr_trans_type_id: fbrTransTypeId,
+          fbr_rate_id: fbrRateId,
+          fbr_rate_desc: fbrRateDesc.trim() || null,
+          fbr_sro_schedule_no: fbrSroScheduleNo.trim() || null,
+          fbr_sro_id: fbrSroId,
+          fbr_sro_item_serial_no: fbrSroItemSerialNo.trim() || null,
+          fbr_fixed_notified_value: Number(fbrFixedNotifiedValue) || 0,
+          fbr_fed_payable: Number(fbrFedPayable) || 0,
+          fbr_extra_tax: Number(fbrExtraTax) || 0,
           has_batches: hasBatches,
           reorder_level: Number(reorderLevel) || 0,
           image_url: finalImageUrl,
@@ -890,6 +1062,20 @@ export default function ProductsPage() {
                           <div className="font-semibold text-sm text-foreground truncate max-w-[220px]">
                             {p.name}
                           </div>
+                          {(p.is_digital_invoice_product || p.pct_code || p.hs_code) && (
+                            <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                              {p.is_digital_invoice_product && (
+                                <span className="inline-flex items-center rounded bg-[#2CA01C]/10 px-1.5 py-0 text-[10px] font-semibold text-[#1F7A14]">
+                                  FBR DI {p.hs_code ? `• ${p.hs_code}` : ""}
+                                </span>
+                              )}
+                              {p.pct_code && (
+                                <span className="inline-flex items-center rounded bg-muted px-1.5 py-0 text-[10px] font-mono text-muted-foreground">
+                                  PCT: {p.pct_code}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </TableCell>
@@ -1455,6 +1641,434 @@ export default function ProductsPage() {
                       checked={isActive}
                       onCheckedChange={setIsActive}
                     />
+                  </div>
+
+                  {/* FBR POS PCT Code & Digital Invoicing Section (Right inside 1. General Info) */}
+                  <div className="sm:col-span-2 rounded-xl border border-[#2CA01C]/25 bg-[#2CA01C]/[0.03] p-3.5 space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                      {/* Is Digital Invoice Product Checkbox/Switch */}
+                      <div className="flex items-center justify-between rounded-lg border bg-background p-3">
+                        <div className="space-y-0.5 pr-2">
+                          <Label htmlFor="fbr_di_product_gen" className="cursor-pointer font-semibold text-xs">
+                            Is Digital Invoice Product
+                          </Label>
+                          <p className="text-[11px] text-muted-foreground">
+                            Enable FBR PRAL Digital Invoicing (HS Code &amp; UOM)
+                          </p>
+                        </div>
+                        <Switch
+                          id="fbr_di_product_gen"
+                          checked={isDigitalInvoiceProduct}
+                          onCheckedChange={async (checked) => {
+                            setIsDigitalInvoiceProduct(checked);
+                            if (checked && hsCodesList.length <= 25) {
+                              setReloadingHsCodes(true);
+                              try {
+                                const ref = await branchService.getFbrReferenceData({
+                                  branchId: branches[0]?.id,
+                                  reloadLive: true,
+                                });
+                                if (ref.hs_codes?.length) setHsCodesList(ref.hs_codes);
+                                if (ref.uoms?.length) setFbrUomsList(ref.uoms);
+                              } catch {
+                                // Default reference list already loaded
+                              } finally {
+                                setReloadingHsCodes(false);
+                              }
+                            }
+                          }}
+                        />
+                      </div>
+
+                      {/* FBR POS PCT Code (8-Digit without dot) */}
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pos_pct_code" className="text-xs font-semibold">
+                          FBR POS PCT Code (8-Digit){" "}
+                          <span className="text-muted-foreground font-normal">(For POS IMS)</span>
+                        </Label>
+                        <Input
+                          id="pos_pct_code"
+                          placeholder="e.g. 03047400 (8 digits without dot)"
+                          value={pctCode}
+                          onChange={(e) => setPctCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                          className="font-mono text-xs bg-background"
+                        />
+                        <p className="text-[10.5px] text-muted-foreground">
+                          Used when printing FBR Tier-1 POS counter receipts
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Digital Invoicing HS Code (Full Width) + UOM Row — ONLY shown when Is Digital Invoice Product is ON */}
+                    {isDigitalInvoiceProduct && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-border/60 animate-in fade-in-50 duration-200">
+                        <div className="sm:col-span-2 space-y-1.5 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label htmlFor="hs_code_gen" className="text-xs font-semibold">
+                              HS Code <span className="text-destructive">*</span>
+                            </Label>
+                            <button
+                              type="button"
+                              disabled={reloadingHsCodes}
+                              onClick={async () => {
+                                setReloadingHsCodes(true);
+                                try {
+                                  const ref = await branchService.getFbrReferenceData({
+                                    branchId: branches[0]?.id,
+                                    reloadLive: true,
+                                  });
+                                  if (ref.hs_codes?.length) setHsCodesList(ref.hs_codes);
+                                  if (ref.uoms?.length) setFbrUomsList(ref.uoms);
+                                  toast.success(
+                                    ref.source === "fbr_live"
+                                      ? `Reloaded ${ref.hs_codes.length.toLocaleString()} live FBR HS codes`
+                                      : `Loaded ${ref.hs_codes.length} FBR HS codes`
+                                  );
+                                } catch {
+                                  toast.error("Failed to reload FBR HS codes");
+                                } finally {
+                                  setReloadingHsCodes(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded bg-[#2CA01C] px-2 py-0.5 text-[10.5px] font-semibold text-white hover:bg-[#248417] transition-colors"
+                            >
+                              <IconRefresh className={cn("h-3 w-3", reloadingHsCodes && "animate-spin")} />
+                              Reload
+                            </button>
+                          </div>
+
+                          <FbrHsCodePicker
+                            value={hsCode}
+                            options={hsCodesList}
+                            loading={reloadingHsCodes}
+                            onChange={(val) => {
+                              setHsCode(val);
+                              const digits = val.replace(/\D/g, "").slice(0, 8);
+                              setPctCode(digits);
+                              if (formErrors.hs_code) {
+                                setFormErrors((prev) => ({ ...prev, hs_code: "" }));
+                              }
+                              loadUomsForHsCode(val, false);
+                            }}
+                          />
+                          {formErrors.hs_code && (
+                            <p className="text-[11px] text-destructive font-medium">{formErrors.hs_code}</p>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2 space-y-1.5 min-w-0">
+                          <Label htmlFor="fbr_uom_gen" className="text-xs font-semibold">
+                            Digital Invoice Unit (UOM) <span className="text-destructive">*</span>
+                          </Label>
+                          <div className="relative">
+                            <Select
+                              value={fbrUom || "__none__"}
+                              disabled={loadingHsUoms}
+                              onValueChange={(v) => {
+                                setFbrUom(v === "__none__" ? "" : v);
+                                if (formErrors.fbr_uom) {
+                                  setFormErrors((prev) => ({ ...prev, fbr_uom: "" }));
+                                }
+                              }}
+                            >
+                              <SelectTrigger id="fbr_uom_gen" className="w-full text-xs bg-background disabled:opacity-60">
+                                <span className="flex items-center gap-2 truncate">
+                                  {loadingHsUoms && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-[#2CA01C] shrink-0" />}
+                                  <SelectValue placeholder={loadingHsUoms ? "Loading UOM..." : "Select UOM"} />
+                                </span>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__" className="text-muted-foreground">
+                                  Select UOM
+                                </SelectItem>
+                                {fbrUomsList.map((u) => (
+                                  <SelectItem key={u} value={u}>
+                                    {u}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {formErrors.fbr_uom && (
+                            <p className="text-[11px] text-destructive font-medium">{formErrors.fbr_uom}</p>
+                          )}
+                        </div>
+
+                        {/* Cascading Sale Type (API 5.5) -> Sales Tax Rate (API 5.8) */}
+                        <div className="space-y-1.5 min-w-0">
+                          <Label className="text-xs font-semibold">Sale Type</Label>
+                          <Select
+                            value={fbrSaleType || "Goods at standard rate (default)"}
+                            disabled={loadingSaleTypes}
+                            onOpenChange={async (isOpen) => {
+                              if (isOpen && fbrSaleTypesList.length <= 10) {
+                                setLoadingSaleTypes(true);
+                                try {
+                                  const res = await branchService.getFbrTransTypes(branches[0]?.id);
+                                  if (res.items?.length) setFbrSaleTypesList(res.items);
+                                } catch {
+                                  // keep fallback
+                                } finally {
+                                  setLoadingSaleTypes(false);
+                                }
+                              }
+                            }}
+                            onValueChange={async (val) => {
+                              setFbrSaleType(val);
+                              const matched = fbrSaleTypesList.find((t) => t.description === val);
+                              const tid = matched?.id ?? 75;
+                              setFbrTransTypeId(tid);
+                              setLoadingRates(true);
+                              setLoadingSroSchedules(true);
+                              setFbrSroScheduleNo("");
+                              setFbrSroId(null);
+                              setFbrSroItemSerialNo("");
+                              setFbrSroItemsList([]);
+                              try {
+                                const rRes = await branchService.getFbrRates({
+                                  transTypeId: tid,
+                                  branchId: branches[0]?.id,
+                                });
+                                if (rRes.items?.length) {
+                                  setFbrRatesList(rRes.items);
+                                  const first = rRes.items[0];
+                                  setFbrRateId(first.rate_id);
+                                  setFbrRateDesc(first.rate_desc);
+                                  if (typeof first.rate_value === "number") {
+                                    setTaxRate(first.rate_value);
+                                  }
+                                  try {
+                                    const sRes = await branchService.getFbrSroSchedules({
+                                      rateId: first.rate_id,
+                                      branchId: branches[0]?.id,
+                                    });
+                                    setFbrSroList(sRes.items || []);
+                                  } catch {
+                                    setFbrSroList([]);
+                                  }
+                                }
+                              } catch {
+                                // keep fallback rates
+                              } finally {
+                                setLoadingRates(false);
+                                setLoadingSroSchedules(false);
+                              }
+                            }}
+                          >
+                            <SelectTrigger className="w-full text-xs bg-background disabled:opacity-60">
+                              <span className="flex items-center gap-2 truncate">
+                                {loadingSaleTypes && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-[#2CA01C] shrink-0" />}
+                                <SelectValue />
+                              </span>
+                            </SelectTrigger>
+                            <SelectContent className="max-h-60">
+                              {fbrSaleTypesList.map((st) => (
+                                <SelectItem key={st.id} value={st.description} className="text-xs">
+                                  {st.description}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5 min-w-0">
+                          <Label className="text-xs font-semibold">Sales Tax Rate (FBR)</Label>
+                          <Select
+                            value={fbrRateDesc || "18%"}
+                            disabled={loadingRates}
+                            onValueChange={async (val) => {
+                              setFbrRateDesc(val);
+                              const matched = fbrRatesList.find((r) => r.rate_desc === val);
+                              if (matched) {
+                                setFbrRateId(matched.rate_id);
+                                const num =
+                                  typeof matched.rate_value === "number"
+                                    ? matched.rate_value
+                                    : parseFloat(val.replace("%", "")) || 0;
+                                setTaxRate(num);
+                                setLoadingSroSchedules(true);
+                                setFbrSroScheduleNo("");
+                                setFbrSroId(null);
+                                setFbrSroItemSerialNo("");
+                                setFbrSroItemsList([]);
+                                try {
+                                  const sRes = await branchService.getFbrSroSchedules({
+                                    rateId: matched.rate_id,
+                                    branchId: branches[0]?.id,
+                                  });
+                                  setFbrSroList(sRes.items || []);
+                                } catch {
+                                  setFbrSroList([]);
+                                } finally {
+                                  setLoadingSroSchedules(false);
+                                }
+                              }
+                            }}
+                          >
+                            <SelectTrigger className="w-full text-xs bg-background disabled:opacity-60">
+                              <span className="flex items-center gap-2 truncate">
+                                {loadingRates && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-[#2CA01C] shrink-0" />}
+                                <SelectValue />
+                              </span>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {fbrRatesList.map((r) => (
+                                <SelectItem key={`${r.rate_id}-${r.rate_desc}`} value={r.rate_desc} className="text-xs">
+                                  {r.rate_desc}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* SRO Schedule Number (API 5.7) -> SRO Item Serial (API 5.10) */}
+                        <div className="space-y-1.5 min-w-0">
+                          <Label className="text-xs font-semibold">SRO Schedule Number</Label>
+                          <Select
+                            value={fbrSroScheduleNo || "__none__"}
+                            disabled={loadingSroSchedules}
+                            onOpenChange={async (isOpen) => {
+                              if (isOpen && fbrSroList.length === 0 && fbrRateId) {
+                                setLoadingSroSchedules(true);
+                                try {
+                                  const sRes = await branchService.getFbrSroSchedules({
+                                    rateId: fbrRateId,
+                                    branchId: branches[0]?.id,
+                                  });
+                                  setFbrSroList(sRes.items || []);
+                                } catch {
+                                  // ignore
+                                } finally {
+                                  setLoadingSroSchedules(false);
+                                }
+                              }
+                            }}
+                            onValueChange={async (val) => {
+                              if (val === "__none__") {
+                                setFbrSroScheduleNo("");
+                                setFbrSroId(null);
+                                setFbrSroItemsList([]);
+                                setFbrSroItemSerialNo("");
+                                return;
+                              }
+                              setFbrSroScheduleNo(val);
+                              const matched = fbrSroList.find((s) => s.sro_desc === val);
+                              if (matched) {
+                                setFbrSroId(matched.sro_id);
+                                setLoadingSroItems(true);
+                                setFbrSroItemSerialNo("");
+                                try {
+                                  const itRes = await branchService.getFbrSroItems({
+                                    sroId: matched.sro_id,
+                                    branchId: branches[0]?.id,
+                                  });
+                                  setFbrSroItemsList(itRes.items || []);
+                                } catch {
+                                  setFbrSroItemsList([]);
+                                } finally {
+                                  setLoadingSroItems(false);
+                                }
+                              }
+                            }}
+                          >
+                            <SelectTrigger className="w-full text-xs bg-background disabled:opacity-60">
+                              <span className="flex items-center gap-2 truncate">
+                                {loadingSroSchedules && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-[#2CA01C] shrink-0" />}
+                                <SelectValue placeholder="Optional SRO Schedule" />
+                              </span>
+                            </SelectTrigger>
+                            <SelectContent className="max-h-60">
+                              <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                                None / Not Applicable
+                              </SelectItem>
+                              {fbrSroList.map((s) => (
+                                <SelectItem key={s.sro_id} value={s.sro_desc} className="text-xs">
+                                  {s.sro_desc}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5 min-w-0">
+                          <Label className="text-xs font-semibold">SRO Item Serial Number</Label>
+                          {loadingSroItems || fbrSroItemsList.length > 0 ? (
+                            <Select
+                              value={fbrSroItemSerialNo || "__none__"}
+                              disabled={loadingSroItems}
+                              onValueChange={(v) => setFbrSroItemSerialNo(v === "__none__" ? "" : v)}
+                            >
+                              <SelectTrigger className="w-full text-xs bg-background disabled:opacity-60">
+                                <span className="flex items-center gap-2 truncate">
+                                  {loadingSroItems && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-[#2CA01C] shrink-0" />}
+                                  <SelectValue placeholder={loadingSroItems ? "Loading SRO Items..." : "Select SRO Item Serial"} />
+                                </span>
+                              </SelectTrigger>
+                              <SelectContent className="max-h-60">
+                                <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                                  None
+                                </SelectItem>
+                                {fbrSroItemsList.map((si, idx) => (
+                                  <SelectItem key={`${si.sro_item_id}-${idx}`} value={si.sro_item_desc} className="text-xs">
+                                    {si.sro_item_desc}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Input
+                              placeholder="Optional SRO Serial No (e.g. 50)"
+                              value={fbrSroItemSerialNo}
+                              onChange={(e) => setFbrSroItemSerialNo(e.target.value)}
+                              className="text-xs bg-background"
+                            />
+                          )}
+                        </div>
+
+                        {/* FBR Sector & Fiscal Classification: Fixed Retail Price, FED, Extra Tax */}
+                        <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-semibold">Printed Retail / Notified Value</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={fbrFixedNotifiedValue}
+                              onChange={(e) =>
+                                setFbrFixedNotifiedValue(e.target.value === "" ? "" : Number(e.target.value))
+                              }
+                              className="font-mono text-xs bg-background"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-semibold">FED Payable (Rs.)</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={fbrFedPayable}
+                              onChange={(e) =>
+                                setFbrFedPayable(e.target.value === "" ? "" : Number(e.target.value))
+                              }
+                              className="font-mono text-xs bg-background"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-semibold">Extra Tax (Rs.)</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={fbrExtraTax}
+                              onChange={(e) =>
+                                setFbrExtraTax(e.target.value === "" ? "" : Number(e.target.value))
+                              }
+                              className="font-mono text-xs bg-background"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Description */}

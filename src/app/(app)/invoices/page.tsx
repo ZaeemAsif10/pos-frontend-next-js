@@ -176,6 +176,51 @@ export default function InvoicesPage() {
     setRefundReason("Customer Return / Refund");
   };
 
+  const [syncingInvoiceId, setSyncingInvoiceId] = useState<number | null>(null);
+  const [isBulkSyncing, setIsBulkSyncing] = useState(false);
+
+  const handleSyncInvoiceFbr = async (inv: SalesInvoiceDetail) => {
+    try {
+      setSyncingInvoiceId(inv.id);
+      const res = await salesService.syncInvoiceFbr(inv.id);
+      if (res.fbr_status === "synced") {
+        toast.success(`Invoice ${inv.invoice_number} synced with FBR`, {
+          description: res.fbr_invoice_number ? `FBR No: ${res.fbr_invoice_number}` : res.message,
+        });
+      } else {
+        toast.warning(`FBR sync status: ${res.fbr_status.toUpperCase()}`, {
+          description: res.message,
+        });
+      }
+      loadInvoices(false);
+      salesService.getSalesSummary().then(setStats).catch(() => {});
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to sync invoice with FBR");
+    } finally {
+      setSyncingInvoiceId(null);
+    }
+  };
+
+  const handleBulkSyncPending = async () => {
+    try {
+      setIsBulkSyncing(true);
+      const res = await salesService.syncPendingFbr();
+      if (res.total_attempted === 0) {
+        toast.info("No pending or failed FBR invoices in queue.");
+      } else {
+        toast.success(
+          `Processed ${res.total_attempted} invoice(s): ${res.synced_count} synced, ${res.failed_count} failed, ${res.pending_count} pending.`
+        );
+      }
+      loadInvoices(false);
+      salesService.getSalesSummary().then(setStats).catch(() => {});
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to sync pending FBR queue");
+    } finally {
+      setIsBulkSyncing(false);
+    }
+  };
+
   const handleConfirmRefund = async () => {
     if (!refundTarget) return;
     try {
@@ -199,6 +244,18 @@ export default function InvoicesPage() {
         description="Comprehensive audit trail of customer sales, wholesale orders, and FBR fiscal receipts."
       >
         <div className="flex gap-2">
+          {(stats?.pending_fbr_sync_count || 0) > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleBulkSyncPending}
+              disabled={isBulkSyncing}
+              className="gap-1.5 border-amber-500/40 text-amber-700 hover:bg-amber-50 dark:text-amber-300"
+            >
+              <IconShieldCheck className={cn("h-4 w-4", isBulkSyncing && "animate-pulse")} />
+              {isBulkSyncing ? "Syncing FBR..." : `Sync Pending (${stats?.pending_fbr_sync_count})`}
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => loadInvoices()} disabled={isLoading} className="gap-1.5">
             <IconRefresh className={cn("h-4 w-4", isLoading && "animate-spin")} />
             Refresh
@@ -350,6 +407,18 @@ export default function InvoicesPage() {
             headerClassName: "text-right",
             cell: (inv) => (
               <div className="flex items-center justify-end gap-1.5">
+                {(inv.fbr_status === "pending" || inv.fbr_status === "failed") && inv.status !== "cancelled" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={syncingInvoiceId === inv.id}
+                    className="h-8 gap-1 text-xs border-primary/30 text-primary hover:bg-primary/10"
+                    onClick={() => handleSyncInvoiceFbr(inv)}
+                  >
+                    <IconRefresh className={cn("h-3.5 w-3.5", syncingInvoiceId === inv.id && "animate-spin")} />
+                    Sync FBR
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"

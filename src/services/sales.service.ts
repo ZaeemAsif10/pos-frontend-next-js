@@ -83,6 +83,7 @@ export interface SalesInvoiceDetail {
   paid_amount: number;
   change_amount: number;
   balance_due: number;
+  fbr_channel?: string | null;
   fbr_pos_id?: string | null;
   fbr_invoice_number?: string | null;
   fbr_qr_code?: string | null;
@@ -266,6 +267,46 @@ class SalesService {
     return apiClient<DayBookResponse>(API_ENDPOINTS.TENANT.DAYBOOK, {
       params,
     });
+  }
+
+  async syncInvoiceFbr(invoiceId: number): Promise<{
+    invoice_id: number;
+    invoice_number: string;
+    fbr_channel?: string | null;
+    fbr_status: string;
+    fbr_invoice_number?: string | null;
+    message: string;
+  }> {
+    const res = await apiClient<{
+      invoice_id: number;
+      invoice_number: string;
+      fbr_channel?: string | null;
+      fbr_status: string;
+      fbr_invoice_number?: string | null;
+      message: string;
+    }>(API_ENDPOINTS.TENANT.SALES_INVOICE_FBR_SYNC(invoiceId), {
+      method: "POST",
+    });
+    emitAppEvent("invoices:changed", "updated", res);
+    return res;
+  }
+
+  async syncPendingFbr(): Promise<{
+    total_attempted: number;
+    synced_count: number;
+    failed_count: number;
+    pending_count: number;
+  }> {
+    const res = await apiClient<{
+      total_attempted: number;
+      synced_count: number;
+      failed_count: number;
+      pending_count: number;
+    }>(API_ENDPOINTS.TENANT.SALES_FBR_SYNC_PENDING, {
+      method: "POST",
+    });
+    emitAppEvent("invoices:changed", "updated", res);
+    return res;
   }
 }
 

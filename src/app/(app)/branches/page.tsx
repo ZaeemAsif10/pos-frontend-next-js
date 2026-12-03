@@ -85,6 +85,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useAppEventListener } from "@/lib/events";
+import { BranchFbrSettingsDialog } from "@/components/branches/branch-fbr-settings-dialog";
 import {
   branchService,
   type BranchItem,
@@ -173,6 +174,7 @@ export default function BranchesPage() {
   // Edit Dialog
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<BranchItem | null>(null);
+  const [fbrBranch, setFbrBranch] = useState<BranchItem | null>(null);
   const [editForm, setEditForm] = useState<BranchUpdatePayload>({
     name: "",
     code: "",
@@ -800,6 +802,13 @@ export default function BranchesPage() {
                             <IconEdit className="h-4 w-4" />
                             Edit Branch
                           </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => setFbrBranch(branch)}
+                            className="text-xs gap-2"
+                          >
+                            <IconShieldCheck className="h-4 w-4 text-primary" />
+                            FBR &amp; DI Settings
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => setDeletingBranch(branch)}
@@ -1057,6 +1066,15 @@ export default function BranchesPage() {
                           Set Main
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setFbrBranch(branch)}
+                        title="FBR & Digital Invoice Settings"
+                        className="h-7 w-7 p-0 text-primary hover:text-primary"
+                      >
+                        <IconShieldCheck className="h-3.5 w-3.5" />
+                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1560,6 +1578,15 @@ export default function BranchesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <BranchFbrSettingsDialog
+        branch={fbrBranch}
+        open={Boolean(fbrBranch)}
+        onOpenChange={(open) => {
+          if (!open) setFbrBranch(null);
+        }}
+        onSaved={loadBranches}
+      />
     </div>
   );
 }

@@ -157,6 +157,13 @@ export default function CustomersPage() {
   const [isActive, setIsActive] = useState(true);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [verifyingFbr, setVerifyingFbr] = useState(false);
+  const [fbrVerifyInfo, setFbrVerifyInfo] = useState<{
+    registration_type: string;
+    atl_status: string;
+    message: string;
+    verified: boolean;
+  } | null>(null);
 
   // Delete State
   const [deletingCustomer, setDeletingCustomer] = useState<CustomerItem | null>(null);
@@ -283,6 +290,16 @@ export default function CustomersPage() {
     setAddress(c.address || "");
     setKycStatus(c.kyc_status);
     setIsActive(c.is_active);
+    setFbrVerifyInfo(
+      c.fbr_registration_type
+        ? {
+            registration_type: c.fbr_registration_type,
+            atl_status: c.fbr_atl_status || "Unknown",
+            verified: c.fbr_atl_status?.toLowerCase() === "active" && c.fbr_registration_type === "Registered",
+            message: `Saved FBR status: ${c.fbr_registration_type} (ATL: ${c.fbr_atl_status || "Unknown"})`,
+          }
+        : null
+    );
     setIsModalOpen(true);
   };
 
@@ -879,15 +896,68 @@ export default function CustomersPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="ntn" className="text-xs font-semibold">
-                      NTN <span className="text-muted-foreground font-normal">(Optional)</span>
-                    </Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="ntn" className="text-xs font-semibold">
+                        NTN <span className="text-muted-foreground font-normal">(Optional)</span>
+                      </Label>
+                      <button
+                        type="button"
+                        disabled={verifyingFbr || (!ntn.trim() && !cnic.trim())}
+                        onClick={async () => {
+                          const reg = (ntn || cnic).trim();
+                          if (!reg) return;
+                          setVerifyingFbr(true);
+                          try {
+                            const res = editingCustomer
+                              ? await partyService.verifyCustomerFbr(editingCustomer.id)
+                              : await partyService.verifyCustomerNtnFbr(reg);
+                            setFbrVerifyInfo(res);
+                            if (res.verified) {
+                              toast.success("Customer verified on FBR", { description: res.message });
+                            } else {
+                              toast.warning("FBR Verification", { description: res.message });
+                            }
+                          } catch (err: any) {
+                            toast.error(err?.message || "Failed to verify customer on FBR");
+                          } finally {
+                            setVerifyingFbr(false);
+                          }
+                        }}
+                        className="text-[10.5px] font-semibold text-primary hover:underline disabled:opacity-40"
+                      >
+                        {verifyingFbr ? "Verifying..." : "Verify on FBR"}
+                      </button>
+                    </div>
                     <Input
                       id="ntn"
                       value={ntn}
                       onChange={(e) => setNtn(e.target.value)}
                       placeholder="NTN-XXXX"
                     />
+                    {fbrVerifyInfo && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${
+                            fbrVerifyInfo.registration_type === "Registered"
+                              ? "border-emerald-500/30 text-emerald-600"
+                              : "border-amber-500/30 text-amber-600"
+                          }`}
+                        >
+                          {fbrVerifyInfo.registration_type}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${
+                            fbrVerifyInfo.atl_status?.toLowerCase() === "active"
+                              ? "border-emerald-500/30 text-emerald-600"
+                              : "border-amber-500/30 text-amber-600"
+                          }`}
+                        >
+                          ATL: {fbrVerifyInfo.atl_status}
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="strn" className="text-xs font-semibold">

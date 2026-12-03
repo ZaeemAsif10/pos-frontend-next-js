@@ -52,6 +52,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { productService, type ProductListItem, type CategoryItem } from "@/services/product.service";
 import { inventoryService } from "@/services/inventory.service";
 import { branchService, type BranchItem } from "@/services/branch.service";
+import { BranchFbrSettingsDialog } from "@/components/branches/branch-fbr-settings-dialog";
 import { partyService, type CustomerItem } from "@/services/party.service";
 import { salesService, type SalesInvoiceDetail, type POSShiftDetail } from "@/services/sales.service";
 import { useAppEventListener } from "@/lib/events";
@@ -81,6 +82,7 @@ export default function POSPage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [customers, setCustomers] = useState<CustomerItem[]>([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [isFbrSettingsOpen, setIsFbrSettingsOpen] = useState(false);
 
   // Filter & Search
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | 0>(0);
@@ -690,10 +692,48 @@ export default function POSPage() {
 
         {/* FBR Live Badge */}
         <div className="flex items-center gap-2">
-          <Badge className="bg-primary/10 text-primary border border-primary/20 gap-1 text-xs px-2.5 py-1">
-            <IconShieldCheck className="h-3.5 w-3.5 text-primary" />
-            FBR Digital Invoicing: <span className="font-semibold">Mock Mode</span>
-          </Badge>
+          {(() => {
+            const activeBranch = branches.find((b) => b.id === selectedBranchId);
+            const fbrLabel = activeBranch?.di_enabled
+              ? `FBR Digital Invoicing: ${activeBranch.di_mode === "live" ? "Live" : "Sandbox"}`
+              : activeBranch?.fbr_enabled
+              ? `FBR POS (IMS): ${
+                  activeBranch.fbr_mode === "live"
+                    ? "Live"
+                    : activeBranch.fbr_mode === "sandbox"
+                    ? "Sandbox"
+                    : "Mock Mode"
+                }`
+              : "FBR Digital Invoicing: Mock Mode";
+            const isLive =
+              (activeBranch?.di_enabled && activeBranch.di_mode === "live") ||
+              (activeBranch?.fbr_enabled && activeBranch.fbr_mode === "live");
+            const isSandbox =
+              (activeBranch?.di_enabled && activeBranch.di_mode === "sandbox") ||
+              (activeBranch?.fbr_enabled && activeBranch.fbr_mode === "sandbox");
+            return (
+              <button
+                type="button"
+                onClick={() => activeBranch && setIsFbrSettingsOpen(true)}
+                title="Click to configure FBR POS & Digital Invoicing for this branch"
+                className="cursor-pointer"
+              >
+                <Badge
+                  className={cn(
+                    "border gap-1 text-xs px-2.5 py-1 transition-opacity hover:opacity-85",
+                    isLive
+                      ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300"
+                      : isSandbox
+                      ? "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300"
+                      : "bg-primary/10 text-primary border-primary/20"
+                  )}
+                >
+                  <IconShieldCheck className="h-3.5 w-3.5" />
+                  <span className="font-semibold">{fbrLabel}</span>
+                </Badge>
+              </button>
+            );
+          })()}
         </div>
       </div>
 
@@ -1155,7 +1195,17 @@ export default function POSPage() {
             <div className="rounded-lg bg-muted/40 p-2.5 border text-xs text-muted-foreground flex items-center gap-2">
               <IconShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                FBR Fiscal QR and Invoice Number will be auto-generated in Mock Mode.
+                {(() => {
+                  const activeBranch = branches.find((b) => b.id === selectedBranchId);
+                  const hasDiItem = cart.some((c) => Boolean(c.product.is_digital_invoice_product));
+                  if (activeBranch?.di_enabled && (!activeBranch.fbr_enabled || hasDiItem)) {
+                    return `FBR Digital Invoicing (${activeBranch.di_mode === "live" ? "Live" : "Sandbox"}) will fiscalize this invoice in real time.`;
+                  }
+                  if (activeBranch?.fbr_enabled && activeBranch.fbr_mode !== "mock") {
+                    return `FBR POS (IMS ${activeBranch.fbr_mode === "live" ? "Live" : "Sandbox"}) will generate official FBR Invoice No & QR Code.`;
+                  }
+                  return "FBR Fiscal QR and Invoice Number will be auto-generated in Mock Mode.";
+                })()}
               </span>
             </div>
           </div>
@@ -1295,6 +1345,20 @@ export default function POSPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <BranchFbrSettingsDialog
+        branch={branches.find((b) => b.id === selectedBranchId) || null}
+        open={isFbrSettingsOpen}
+        onOpenChange={setIsFbrSettingsOpen}
+        onSaved={async () => {
+          try {
+            const bRes = await branchService.listBranches();
+            setBranches(bRes.branches || []);
+          } catch {
+            // ignore
+          }
+        }}
+      />
     </div>
   );
 }
